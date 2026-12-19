@@ -1,0 +1,127 @@
+.model-card-view {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 1.5rem;
+  max-width: 100%;
+}
+
+.model-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+
+.model-card-section {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--panel);
+}
+
+.model-card-section h2,
+.model-card-section h3 {
+  margin: 0;
+  font-size: var(--ui-text-lg);
+}
+
+.model-card-title {
+  margin: 0;
+  font-size: var(--ui-text-xl);
+}
+
+.model-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.model-card-fields {
+  display: grid;
+  grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+  gap: .5rem 1rem;
+  margin: 0;
+}
+
+.model-card-field {
+  display: contents;
+}
+
+.model-card-field dt {
+  color: var(--muted);
+  font-size: var(--ui-text-sm);
+}
+
+.model-card-field dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.model-card-history,
+.model-card-lineage-list {
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.model-card-history-item,
+.model-card-lineage-item {
+  display: flex;
+  flex-direction: column;
+  gap: .375rem;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: .375rem;
+}
+
+.model-card-history-item[aria-current='true'] {
+  border-color: var(--lime);
+}
+
+.model-card-commit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+
+.model-card-select {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--lime);
+}
+
+.model-card-lineage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+
+.model-card-lineage-item {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.model-card-readme {
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .model-card-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

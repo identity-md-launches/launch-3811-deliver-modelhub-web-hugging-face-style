@@ -2,16 +2,41 @@
   "name": "modelhub-web",
   "version": "0.2.0",
   "private": true,
-  "description": "Read-only ModelHub registry browser for Ethereum Sepolia. Static, IPFS-deployable, hash-routed.",
   "type": "module",
-  "engines": { "node": ">=22.18" },
   "scripts": {
-    "build": "node --no-warnings scripts/build.mjs",
-    "release": "node --no-warnings scripts/build.mjs --release",
-    "typecheck": "node --no-warnings scripts/check.mjs",
-    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
-    "test": "node --no-warnings --test test/*.test.ts",
-    "preview": "node scripts/preview.mjs",
-    "og": "node scripts/og.mjs"
-  }
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "release": "npm run build && node scripts/release-manifest.mjs && node release/verify.mjs"
+  },
+  "dependencies": {
+    "@ipld/car": "^5.4.2",
+    "@ipld/dag-pb": "^4.1.5",
+    "@noble/hashes": "^2.0.1",
+    "arweave": "^1.15.7",
+    "idb": "^8.0.3",
+    "ipfs-unixfs": "^11.2.1",
+    "multiformats": "^13.4.1",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
+    "viem": "^2.37.5",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.1",
+    "@testing-library/react": "^16.3.0",
+    "@types/react": "^19.1.16",
+    "@types/react-dom": "^19.1.9",
+    "@vitejs/plugin-react": "^5.0.4",
+    "fake-indexeddb": "^6.2.4",
+    "jsdom": "^27.0.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.12",
+    "vitest": "4.1.12"
+  },
+  "description": "Read-only ModelHub registry browser for Ethereum Sepolia. Static, IPFS-deployable, hash-routed."
 }
