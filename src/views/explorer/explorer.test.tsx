@@ -58,7 +58,7 @@ const all = [base, quant, broken, empty];
 function show(hub: Hub, query: ExplorerQuery = {}) {
   return render(<HubProvider hub={hub}><ExplorerView query={query} /></HubProvider>);
 }
-const page = (rows: RepoRow[], total = BigInt(rows.length)): HubResult<RepoPage> => ({ ok: true, data: { total, rows } });
+const page = (rows: RepoRow[], total = BigInt(rows.length)): HubResult<RepoPage> => ({ ok: true, data: { total, rows, failed: [] } });
 const cards = () => screen.queryAllByRole('listitem').map(li => li.getAttribute('data-repo-id'));
 
 beforeEach(() => {

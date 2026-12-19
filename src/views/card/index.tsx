@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Hex } from 'viem';
 import { zeroAddress, zeroHash } from 'viem';
 import {
   useHub, useLoad, type Commit, type CommitRow, type ContentResult, type ContentSuccess,
-  type Lineage, type RepoRow, type RepoRef,
+  type HistoryPage, type Lineage, type RepoRow, type RepoRef,
 } from '../../data';
 import type { Manifest } from '../../manifest';
 import {
@@ -206,14 +206,18 @@ function ReadmeSection({ content }: { readonly content: ContentSuccess }) {
       <h2>README</h2>
       {readme.status === 'verified' ? (
         <>
-          <p className="ui-muted">Verified against the manifest's README SHA-256.</p>
+          <p className="ui-muted">
+            {readme.source === 'standalone'
+              ? 'Retrieved by content ID and verified against the manifest\'s README SHA-256.'
+              : 'Verified against the manifest\'s README SHA-256.'}
+          </p>
           <Markdown className="model-card-readme">{readme.text}</Markdown>
         </>
       ) : readme.status === 'absent' ? (
         <p className="ui-muted">This manifest references no README.</p>
       ) : (
         <Notice tone="info" title="README unavailable">
-          <p>The manifest references a README, but verified content was not available in this bundle.</p>
+          <p>{readme.reason ?? 'The manifest references a README, but verified content was not available in this bundle.'}</p>
         </Notice>
       )}
     </section>
@@ -276,19 +280,42 @@ function CommitDetails({ commit }: { readonly commit: Commit }) {
 }
 
 function HistorySection({ state, repoId, selected }: {
-  readonly state: ReturnType<typeof useLoad<Commit[]>>;
+  readonly state: ReturnType<typeof useLoad<HistoryPage>>;
   readonly repoId: Bytes32;
   readonly selected: string | undefined;
 }) {
+  const hub = useHub();
+  // Older pages read through commitHashesPage, appended below the first page.
+  const [older, setOlder] = useState<{ first: HistoryPage; commits: Commit[]; next: number | null }>();
+  const [more, setMore] = useState<'idle' | 'busy' | 'error'>('idle');
+  useEffect(() => { setOlder(undefined); setMore('idle'); }, [state.data]);
+
   if (state.status === 'loading') return <AsyncState status="loading" message="Loading commit history…" />;
   if (state.status === 'error') {
     return <AsyncState status="error" error={state.error.message} onRetry={state.reload} />;
   }
-  const commits = state.data;
+  const first = state.data;
+  const extra = older?.first === first ? older : undefined;
+  const commits = extra ? [...first.commits, ...extra.commits] : first.commits;
+  const next = extra ? extra.next : first.next;
   if (commits.length === 0) {
     return <AsyncState status="empty" message="No commits recorded for this repository." />;
   }
+
+  async function loadOlder() {
+    if (next === null) return;
+    setMore('busy');
+    const result = await hub.history(repoId as Hex, next);
+    if (!result.ok) return setMore('error');
+    setOlder({ first, commits: [...(extra?.commits ?? []), ...result.data.commits], next: result.data.next });
+    setMore('idle');
+  }
+
   return (
+    <>
+    <p className="ui-muted">
+      Showing {commits.length} of {String(first.total)} {first.total === 1n ? 'commit' : 'commits'}, newest first.
+    </p>
     <ol className="model-card-history">
       {commits.map((commit) => {
         const isSelected = selected !== undefined
@@ -322,6 +349,15 @@ function HistorySection({ state, repoId, selected }: {
         );
       })}
     </ol>
+    {next !== null && (
+      <div className="model-card-more">
+        <button type="button" className="ui-button" disabled={more === 'busy'} onClick={() => void loadOlder()}>
+          {more === 'busy' ? 'Loading older commits…' : 'Show older commits'}
+        </button>
+        {more === 'error' && <p role="alert">Could not load older commits. Try again.</p>}
+      </div>
+    )}
+    </>
   );
 }
 

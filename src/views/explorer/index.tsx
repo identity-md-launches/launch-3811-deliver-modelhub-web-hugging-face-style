@@ -1,4 +1,5 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import type { Hex } from 'viem';
 import { useHub, useLoad, type Hub, type HubResult, type LoadState, type RepoRow } from '../../data';
 import {
   AsyncState, HashText, MODEL_RELATIONS, Notice, RelationBadge, SlugWithOwner, formatRoute, navigate,
@@ -21,17 +22,51 @@ interface Listing {
   total: bigint;
   offset: number;
   rows: RepoRow[];
+  /** Registry IDs on this page whose reads failed; each gets its own retry. */
+  failed: Hex[];
 }
 
 async function loadListing(hub: Hub, q: string | undefined, offset: number): Promise<HubResult<Listing>> {
   if (q !== undefined) {
     const found = await hub.bySlug(q);
-    if (found.ok) return { ok: true, data: { mode: 'slug', total: 1n, offset: 0, rows: [found.data] } };
-    if (found.error.code === 'NOT_FOUND') return { ok: true, data: { mode: 'slug', total: 0n, offset: 0, rows: [] } };
+    if (found.ok) return { ok: true, data: { mode: 'slug', total: 1n, offset: 0, rows: [found.data], failed: [] } };
+    if (found.error.code === 'NOT_FOUND') return { ok: true, data: { mode: 'slug', total: 0n, offset: 0, rows: [], failed: [] } };
     return found;
   }
   const page = await hub.repos(offset, EXPLORER_PAGE_SIZE);
-  return page.ok ? { ok: true, data: { mode: 'page', total: page.data.total, offset, rows: page.data.rows } } : page;
+  return page.ok
+    ? { ok: true, data: { mode: 'page', total: page.data.total, offset, rows: page.data.rows, failed: page.data.failed } }
+    : page;
+}
+
+type FailedState = { status: 'failed' | 'busy' } | { status: 'loaded'; row: RepoRow };
+
+/** A registry ID whose read failed. Retrying reads only that repository. */
+function FailedRepoCard({ repoId, query }: { repoId: Hex; query: ExplorerQuery }) {
+  const hub = useHub();
+  const [state, setState] = useState<FailedState>({ status: 'failed' });
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+
+  async function retry() {
+    setState({ status: 'busy' });
+    const result = await hub.repo(repoId);
+    if (!mounted.current) return;
+    setState(result.ok ? { status: 'loaded', row: result.data } : { status: 'failed' });
+  }
+
+  if (state.status === 'loaded') {
+    return matches(state.row, query) ? <RepoCard row={state.row} /> : null;
+  }
+  return (
+    <li className="explorer-card explorer-card-failed" data-repo-id={repoId}>
+      <p><strong>Could not read this repository.</strong></p>
+      <p className="explorer-head"><span className="ui-muted">repoId</span> <HashText value={repoId} label="repoId" /></p>
+      <button type="button" className="ui-button" disabled={state.status === 'busy'} onClick={() => void retry()}>
+        {state.status === 'busy' ? 'Retrying…' : 'Retry this repository'}
+      </button>
+    </li>
+  );
 }
 
 /** One repository: the slug always beside its owner, relation, and manifest facts. */
@@ -143,6 +178,10 @@ function Lookup() {
   const hub = useHub();
   const [value, setValue] = useState('');
   const [state, setState] = useState<LookupState>({ status: 'idle' });
+  // Each submit gets a number; unmounting or a newer submit invalidates older lookups,
+  // so a late response never navigates away from the page the visitor chose.
+  const current = useRef(0);
+  useEffect(() => () => { current.current += 1; }, []);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -151,15 +190,19 @@ function Lookup() {
       setState({ status: 'error', message: 'Enter a repoId or commitHash: 0x followed by 64 hexadecimal characters.' });
       return;
     }
+    const ticket = ++current.current;
+    const stale = () => ticket !== current.current;
     setState({ status: 'busy' });
     try {
       const repo = await hub.repo(id);
+      if (stale()) return;
       if (repo.ok) {
         navigate({ kind: 'model', repoId: repo.data.repoId, tab: 'card' });
         setState({ status: 'idle' });
         return;
       }
       const commit = await hub.byCommit(id);
+      if (stale()) return;
       if (commit.ok) {
         navigate({ kind: 'commit', commitHash: commit.data.commit.commitHash });
         setState({ status: 'idle' });
@@ -168,6 +211,7 @@ function Lookup() {
       const missing = repo.error.code === 'NOT_FOUND' && commit.error.code === 'NOT_FOUND';
       setState({ status: 'error', message: missing ? 'No repository or commit has that identifier.' : commit.error.message });
     } catch {
+      if (stale()) return;
       setState({ status: 'error', message: 'Lookup failed. Try again.' });
     }
   }
@@ -216,17 +260,28 @@ function Results({ query, offset, setOffset, load }: ExplorerViewProps & {
     body = <AsyncState status="loading" message="Loading repositories…" />;
   } else if (load.status === 'error') {
     body = <AsyncState status="error" error={load.error.message} onRetry={load.reload} />;
-  } else if (load.data.rows.length === 0) {
+  } else if (load.data.rows.length === 0 && load.data.failed.length === 0) {
     body = <AsyncState status="empty" message={load.data.mode === 'slug'
       ? `No repository is registered under the slug "${query.q}".`
       : 'No repositories are registered yet.'} />;
   } else {
-    const list = shown.length
-      ? <ul className="explorer-grid">{shown.map(row => <RepoCard key={row.repoId} row={row} />)}</ul>
+    const unread = load.data.failed;
+    const list = shown.length || unread.length
+      ? (
+        <ul className="explorer-grid">
+          {shown.map(row => <RepoCard key={row.repoId} row={row} />)}
+          {unread.map(id => <FailedRepoCard key={id} repoId={id} query={query} />)}
+        </ul>
+      )
       : <p role="status">No repositories {load.data.mode === 'page' ? 'on this page ' : ''}match these filters.</p>;
     const failed = rows.filter(row => row.manifest !== null && !row.manifest.ok).length;
     const content = (
       <>
+        {unread.length > 0 && (
+          <Notice tone="warning" title="Some repositories could not be read">
+            {unread.length} of {rows.length + unread.length} on this page could not be read. The others are shown; retry each one below.
+          </Notice>
+        )}
         {failed > 0 && (
           <Notice tone="warning" title="Unverified manifests">
             {failed} of {rows.length} listed {failed === 1 ? 'repository has a manifest' : 'repositories have manifests'} that failed verification. They stay listed and are marked.
@@ -237,9 +292,9 @@ function Results({ query, offset, setOffset, load }: ExplorerViewProps & {
       </>
     );
     const total = Number(load.data.total);
-    const end = load.data.offset + rows.length;
+    const end = load.data.offset + rows.length + unread.length;
     body = load.data.mode === 'page' && (load.data.offset > 0 || BigInt(end) < load.data.total)
-      ? <AsyncState status="partial" loaded={rows.length} total={total}
+      ? <AsyncState status="partial" loaded={rows.length + unread.length} total={total}
           message={`Showing registry entries ${load.data.offset + 1}–${end}. Filters apply to this page.`}>{content}</AsyncState>
       : <AsyncState status="ready">{content}</AsyncState>;
   }
@@ -270,7 +325,7 @@ export default function ExplorerView({ query }: ExplorerViewProps) {
   const key = formatRoute({ kind: 'explorer', query });
   return (
     <div className="explorer">
-      <h2 className="explorer-title">Search models</h2>
+      <h1 id="page-title" className="explorer-title">Search models</h1>
       <Explorer key={key} query={query} />
     </div>
   );

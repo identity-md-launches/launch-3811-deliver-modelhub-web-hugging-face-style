@@ -3,6 +3,8 @@ import { base32, base32upper } from 'multiformats/bases/base32';
 import { base36, base36upper } from 'multiformats/bases/base36';
 import { base58btc } from 'multiformats/bases/base58';
 import { base64url } from 'multiformats/bases/base64';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { CID } from 'multiformats/cid';
 import { ArweaveVerifyError, fetchVerifiedArweaveData, type ArweaveVerifyErrorCode } from '../arweave';
 import { contentKey, type Cache } from '../cache';
@@ -27,7 +29,11 @@ export type ContentSuccess = {
   retrieval: 'gateway';
   verification: 'verified';
   manifest: Manifest;
-  readme: { status: 'verified'; text: string } | { status: 'absent' | 'unavailable' };
+  readme:
+    | { status: 'verified'; text: string; source: 'embedded' | 'standalone' }
+    | { status: 'absent' }
+    /** `reason` is set when a standalone README was found but could not be retrieved or verified. */
+    | { status: 'unavailable'; reason?: string };
 };
 
 export type ContentError = {
@@ -37,6 +43,9 @@ export type ContentError = {
 };
 
 export type ContentResult = ContentSuccess | ContentError;
+/** Standalone READMEs are bounded like manifests. */
+export const MAX_README_BYTES = MAX_MANIFEST_BYTES;
+
 export type ContentLoader = (manifestCID: string, signal?: AbortSignal) => Promise<ContentResult>;
 
 const bases = base16.decoder.or(base16upper.decoder).or(base32.decoder).or(base32upper.decoder)
@@ -90,6 +99,32 @@ export function createContentLoader({ settings, cache, fetch }: ContentOptions):
 
     const { kind, id } = identifier;
     const options = { maxBytes: MAX_MANIFEST_BYTES, signal, fetch };
+
+    async function standaloneReadme(uri: string, expected: string, signal?: AbortSignal): Promise<ContentSuccess['readme']> {
+      let target: ImmutableId;
+      try {
+        target = canonicalId(uri);
+      } catch {
+        return { status: 'unavailable' };
+      }
+      let bytes: Uint8Array;
+      try {
+        const request = { maxBytes: MAX_README_BYTES, signal, fetch };
+        bytes = target.kind === 'ipfs'
+          ? await fetchVerifiedIpfsFile({ ...request, cid: target.id, gatewayUrl: settings.ipfsGatewayUrl })
+          : await fetchVerifiedArweaveData({ ...request, id: target.id, gatewayUrl: settings.arweaveGatewayUrl });
+      } catch {
+        return { status: 'unavailable', reason: `README ${target.id} could not be retrieved and verified through the gateway.` };
+      }
+      if (bytesToHex(sha256(bytes)) !== expected.toLowerCase()) {
+        return { status: 'unavailable', reason: 'The retrieved README does not match readme.sha256.' };
+      }
+      try {
+        return { status: 'verified', text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), source: 'standalone' };
+      } catch {
+        return { status: 'unavailable', reason: 'The retrieved README is not valid UTF-8.' };
+      }
+    }
     try {
       const bytes = kind === 'ipfs'
         ? await fetchVerifiedIpfsFile({ ...options, cid: id, gatewayUrl: settings.ipfsGatewayUrl })
@@ -103,9 +138,13 @@ export function createContentLoader({ settings, cache, fetch }: ContentOptions):
       }
 
       // A file proof authenticates no siblings. Never resolve a relative path against the app or gateway.
+      // A readme.uri that is itself a bare immutable ID is retrieved through the verifying gateway,
+      // then compared with readme.sha256 before it is rendered.
       const readme: ContentSuccess['readme'] = text !== undefined
-        ? { status: 'verified', text }
-        : { status: manifest.readme ? 'unavailable' : 'absent' };
+        ? { status: 'verified', text, source: 'embedded' }
+        : manifest.readme ? await standaloneReadme(manifest.readme.uri, manifest.readme.sha256, signal)
+          : { status: 'absent' };
+      if (signal?.aborted) return cancelled();
       try {
         const write = cache.set(contentKey(kind, id, CONTENT_VERIFIER_REVISION), {
           kind, id, schema: manifest.schema, sizeBytes: bytes.byteLength,

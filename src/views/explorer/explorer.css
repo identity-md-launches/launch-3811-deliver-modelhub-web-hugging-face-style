@@ -18,6 +18,8 @@
 .explorer-card-meta { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; min-width: 0; }
 .explorer-card-meta > * { max-inline-size: 100%; overflow-wrap: anywhere; white-space: normal; }
 .explorer-card p { margin: 0; }
+.explorer-card-failed { border-color: var(--warn, #f2c94c); align-content: start; }
+.explorer-card-failed .ui-button { justify-self: start; }
 .explorer-unverified { border-left: 3px solid var(--danger, #ff8a7a); padding-left: .5rem; }
 .explorer-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .2rem .75rem; margin: 0; }
 .explorer-facts dt { color: var(--muted); }

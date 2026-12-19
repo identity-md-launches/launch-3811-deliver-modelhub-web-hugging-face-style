@@ -157,15 +157,27 @@ export function ReputationRecords({ data, onRetry }: { data: Reputation; onRetry
   return <AsyncState status="ready">{summary}{groups}</AsyncState>;
 }
 
-function CommitReputation({ commitHash }: { commitHash: Hex }) {
-  const state = useLoad(h => h.reputation(commitHash), [commitHash]);
+function CommitReputation({ repoId, commitHash }: { repoId: Bytes32; commitHash: Hex }) {
+  // The hub resolves the commit through the ModelRegistry and refuses it, before any adapter
+  // read, unless its repoId is this route's repository.
+  const state = useLoad(h => h.reputation(commitHash, repoId as Hex), [commitHash, repoId]);
   return (
     <>
       <p className="reputation-commit">
         <span className="ui-muted">Commit </span><HashText value={commitHash} label="commit hash" />
       </p>
       {state.status === 'loading' && <AsyncState status="loading" message="Loading reputation records…" />}
-      {state.status === 'error' && <AsyncState status="error" error={state.error.message} onRetry={state.reload} />}
+      {state.status === 'error' && state.error.code === 'WRONG_REPO' && (
+        <Notice tone="warning" title="Commit belongs to another repository">
+          <p>
+            The registry records this commit under a different repoId, so no claims are shown for it here.
+            Choose a commit from this repository's history.
+          </p>
+        </Notice>
+      )}
+      {state.status === 'error' && state.error.code !== 'WRONG_REPO' && (
+        <AsyncState status="error" error={state.error.message} onRetry={state.reload} />
+      )}
       {state.status === 'success' && <ReputationRecords data={state.data} onRetry={state.reload} />}
     </>
   );
@@ -176,7 +188,7 @@ function HeadReputation({ repoId }: { repoId: Bytes32 }) {
   if (state.status === 'loading') return <AsyncState status="loading" message="Loading repository head…" />;
   if (state.status === 'error') return <AsyncState status="error" error={state.error.message} onRetry={state.reload} />;
   if (state.data.head === null) return <AsyncState status="empty" message="This repository has no commits yet." />;
-  return <CommitReputation commitHash={state.data.head.commitHash} />;
+  return <CommitReputation repoId={repoId} commitHash={state.data.head.commitHash} />;
 }
 
 /** Reputation tab: attestations and benchmarks for the selected commit, grouped by registry address. */
@@ -185,7 +197,7 @@ export default function ReputationView({ repoId, commit }: ReputationViewProps) 
     <div className="reputation-view">
       <h2>Reputation</h2>
       <ReputationWarning />
-      {commit !== undefined ? <CommitReputation commitHash={commit} /> : <HeadReputation repoId={repoId} />}
+      {commit !== undefined ? <CommitReputation repoId={repoId} commitHash={commit} /> : <HeadReputation repoId={repoId} />}
     </div>
   );
 }

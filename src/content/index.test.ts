@@ -59,7 +59,7 @@ describe('verified content', () => {
     const result = await loader(fetch)('ipfs://' + cid.toString(base16));
     expect(result).toEqual({
       ok: true, identifier: { kind: 'ipfs', id }, retrieval: 'gateway', verification: 'verified',
-      manifest, readme: { status: 'verified', text: content },
+      manifest, readme: { status: 'verified', text: content, source: 'embedded' },
     });
     expect(fetch).toHaveBeenCalledExactlyOnceWith(settings.ipfsGatewayUrl + id + '?format=car',
       expect.objectContaining({ headers: { Accept: expect.stringContaining('application/vnd.ipld.car') } }));
@@ -134,6 +134,36 @@ describe('verified content', () => {
     const { id, fetch } = await car(JSON.stringify({ ...manifest, readme: reference }));
     expect(await loader(fetch)(id)).toMatchObject({ ok: true, readme: { status: 'unavailable' } });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  describe('standalone README named by an immutable readme.uri', () => {
+    const text = '# Tiny model\n\nVerified README text.\n';
+    async function serve(sha = sha256HexOfText(text)) {
+      const doc = await car(text);
+      const top = await car(JSON.stringify({ ...manifest, readme: { uri: doc.id, sha256: sha } }));
+      const fetch = vi.fn<typeof globalThis.fetch>(async input => {
+        const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        return (href.includes(doc.id) ? doc.fetch : top.fetch)(input);
+      });
+      return { doc, top, fetch };
+    }
+
+    it('retrieves the README CID through the gateway and verifies it against readme.sha256', async () => {
+      const { doc, top, fetch } = await serve();
+      expect(doc.id).toBe('bafkreiaimmcdrjwxfvrxqxi43gpzz57khzp553n4hf2bg2cireykuqmw6e');
+      expect(await loader(fetch)(top.id)).toMatchObject({
+        ok: true, readme: { status: 'verified', text, source: 'standalone' },
+      });
+      expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+        `https://car.test/prefix/ipfs/${top.id}?format=car`, `https://car.test/prefix/ipfs/${doc.id}?format=car`,
+      ]);
+    });
+
+    it('keeps the manifest verified but refuses a README whose bytes do not match readme.sha256', async () => {
+      const { top, fetch } = await serve(sha256HexOfText('something else'));
+      const result = await loader(fetch)(top.id);
+      expect(result).toMatchObject({ ok: true, readme: { status: 'unavailable', reason: expect.stringMatching(/does not match/) } });
+    });
   });
 
   it('persists only metadata and never renders forged cache entries, even offline', async () => {
@@ -261,7 +291,7 @@ describe('Arweave dispatch', () => {
     const fetch = gateway();
     expect(await loader(fetch)('ar://' + header.id)).toEqual({
       ok: true, identifier: { kind: 'arweave', id: header.id }, retrieval: 'gateway',
-      verification: 'verified', manifest, readme: { status: 'verified', text: content },
+      verification: 'verified', manifest, readme: { status: 'verified', text: content, source: 'embedded' },
     });
     const url = settings.arweaveGatewayUrl + 'tx/' + header.id;
     expect(fetch.mock.calls.map(([endpoint]) => endpoint)).toEqual([url, url + '/data.bin']);

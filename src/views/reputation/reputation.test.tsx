@@ -53,7 +53,7 @@ describe('ReputationView', () => {
     expect(screen.getByText('Loading repository head…')).toBeTruthy();
     expectWarning();
     await screen.findByText('Loading reputation records…');
-    expect(reputation).toHaveBeenCalledWith(head);
+    expect(reputation).toHaveBeenCalledWith(head, repoId);
     resolve(ok({
       groups: [
         { identityRegistry: regA, attestations: [attestation(regA), attestation(regA, '')], benchmarks: [benchmark(regA, -1234n, 2)] },
@@ -79,8 +79,19 @@ describe('ReputationView', () => {
     const reputation = vi.fn(async () => ok({ groups: [], failed: { attestations: [], benchmarks: [] } }));
     show(createFakeHub({ repo, reputation }), other);
     await screen.findByText('No attestations or benchmarks for this commit.');
-    expect(reputation).toHaveBeenCalledWith(other);
+    expect(reputation).toHaveBeenCalledWith(other, repoId);
     expect(repo).not.toHaveBeenCalled();
+    expectWarning();
+  });
+
+  it('shows the repository mismatch and no claims when the commit belongs elsewhere', async () => {
+    const reputation = vi.fn(async () => ({
+      ok: false as const, error: { code: 'WRONG_REPO' as const, message: 'Commit belongs to another repository' },
+    }));
+    show(createFakeHub({ reputation }), other);
+    expect(await screen.findByText(/Commit belongs to another repository/)).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     expectWarning();
   });
 

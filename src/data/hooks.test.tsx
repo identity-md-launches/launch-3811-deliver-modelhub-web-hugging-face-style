@@ -9,7 +9,7 @@ import '../../test/patience';
 it('provides a fake hub and reloads a failed lookup', async () => {
   const history = vi.fn()
     .mockResolvedValueOnce({ ok: false, error: { code: 'READ_FAILED', message: 'offline' } })
-    .mockResolvedValueOnce({ ok: true, data: [] });
+    .mockResolvedValueOnce({ ok: true, data: { total: 0n, next: null, commits: [] } });
   const hub = createFakeHub({ history });
   const { result } = renderHook(() => ({
     context: useHub(),
@@ -19,7 +19,7 @@ it('provides a fake hub and reloads a failed lookup', async () => {
   expect(result.current.state.status).toBe('loading');
   await waitFor(() => expect(result.current.state.error?.message).toBe('offline'));
   act(() => result.current.state.reload());
-  await waitFor(() => expect(result.current.state).toMatchObject({ status: 'success', data: [], error: null }));
+  await waitFor(() => expect(result.current.state).toMatchObject({ status: 'success', data: { commits: [] }, error: null }));
   expect(history).toHaveBeenCalledTimes(2);
   expect(await hub.staking()).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
 });
@@ -30,7 +30,7 @@ it('ignores a late response after dependencies change and catches rejected loade
   const hub = createFakeHub({
     async repos(offset) {
       if (offset === 0) return slow;
-      if (offset === 1) return { ok: true, data: { total: 2n, rows: [] } };
+      if (offset === 1) return { ok: true, data: { total: 2n, rows: [], failed: [] } };
       throw new Error('unexpected');
     },
   });
@@ -39,7 +39,7 @@ it('ignores a late response after dependencies change and catches rejected loade
     { wrapper, initialProps: 0 });
   rerender(1);
   await waitFor(() => expect(result.current.data?.total).toBe(2n));
-  await act(async () => finish({ ok: true, data: { total: 1n, rows: [] } }));
+  await act(async () => finish({ ok: true, data: { total: 1n, rows: [], failed: [] } }));
   expect(result.current.data?.total).toBe(2n);
   rerender(2);
   expect(result.current.data).toBeNull();

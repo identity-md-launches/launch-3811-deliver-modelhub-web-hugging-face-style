@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import App from '../../src/App';
 import { sha256HexOfText } from '../../src/manifest';
 import { openCache } from '../../src/storage';
-import { buildFixtures, IDS, OWNERS, testSettings, type Fixtures } from './fixtures';
+import { buildFixtures, IDS, OWNERS, testSettings, type Fixtures, type RpcOptions } from './fixtures';
 import '../patience';
 
 let fx: Fixtures;
@@ -20,12 +20,12 @@ afterEach(() => {
 });
 
 /** Each render gets its own IndexedDB database so cached results never leak between tests. */
-async function renderAt(hash: string, options: { rpcFail?: boolean; gatewayFail?: boolean } = {}) {
+async function renderAt(hash: string, options: { rpcFail?: boolean; gatewayFail?: boolean; intercept?: RpcOptions['intercept'] } = {}) {
   window.history.replaceState(null, '', `/preview/modelhub/index.html${hash}`);
   const cache = await openCache({ name: `e2e-${(sequence += 1)}` });
   render(
     <App
-      transport={fx.rpc({ fail: options.rpcFail })}
+      transport={fx.rpc({ fail: options.rpcFail, intercept: options.intercept })}
       fetch={fx.gateway({ fail: options.gatewayFail })}
       cache={cache}
       settings={testSettings}
@@ -40,9 +40,49 @@ describe('explorer (#/)', () => {
     await renderAt('#/');
     expect(await screen.findAllByText(/alpha-base/)).not.toHaveLength(0);
     expect(screen.getAllByText('registry: ownerless').length).toBeGreaterThan(0);
-    expect(screen.getByRole('heading', { name: 'Open models, checked on-chain' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Search models' })).toBeTruthy();
     expect(pageText()).toContain(OWNERS.alpha);
     expect(pageText()).toContain(OWNERS.finetune);
+  });
+
+  it('keeps the rows that loaded when one repository read fails, and retries only that one', async () => {
+    let broken = true;
+    await renderAt('#/', {
+      intercept: (fn, args) => {
+        if (broken && fn === 'getRepo' && args[0] === IDS.repoA) throw new Error('HTTP 503');
+      },
+    });
+    const retry = await screen.findByRole('button', { name: 'Retry this repository' }, { timeout: 20_000 });
+    expect(await screen.findAllByText(/alpha-finetune/)).not.toHaveLength(0);
+    expect(document.querySelectorAll('.explorer-card')).toHaveLength(2);
+    expect(pageText()).toContain('1 of 2 on this page could not be read');
+    broken = false;
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry this repository' })).toBeNull(), { timeout: 20_000 });
+    expect(document.querySelectorAll(`.explorer-card[data-repo-id="${IDS.repoA}"]`)).toHaveLength(1);
+    expect(document.querySelectorAll('.explorer-card')).toHaveLength(2);
+  }, 60_000);
+
+  it('does not navigate away from Settings when a pending direct lookup completes', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    let delayed = false;
+    await renderAt('#/', {
+      intercept: async (fn, args) => {
+        if (delayed && fn === 'getRepo' && args[0] === IDS.repoB) await gate;
+      },
+    });
+    await screen.findAllByText(/alpha-finetune/);
+    delayed = true;
+    const lookup = screen.getByRole('form', { name: 'Direct lookup' });
+    fireEvent.change(within(lookup).getByRole('textbox'), { target: { value: IDS.repoB } });
+    fireEvent.submit(lookup);
+    await screen.findByRole('button', { name: 'Looking up…' });
+    window.location.hash = '#/settings';
+    await screen.findByRole('heading', { name: /settings/i });
+    release();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(window.location.hash).toBe('#/settings');
   });
 
   it('filters by relation from the hash query', async () => {
@@ -94,6 +134,16 @@ describe('model card (#/model/<repoId>)', () => {
     expect(screen.queryByText(/Verified README text/)).toBeNull();
   });
 
+  it('reads commit history through commitHashesPage and shows each parentHash', async () => {
+    fx.calls.length = 0;
+    await renderAt(`#/model/${IDS.repoA}`);
+    const history = await screen.findByRole('region', { name: 'Commit history' });
+    await waitFor(() => expect(within(history).getAllByRole('listitem')).toHaveLength(2));
+    expect(fx.calls.filter(([, fn, args]) => fn === 'commitHashesPage' && args[0] === IDS.repoA)).not.toHaveLength(0);
+    expect(within(history).getAllByText(IDS.commitA1, { selector: 'code' })).not.toHaveLength(0);
+    expect(within(history).getByText('genesis (no parent)')).toBeTruthy();
+  });
+
   it('shows the pending owner on a repository that has one', async () => {
     await renderAt(`#/model/${IDS.repoB}`);
     expect(await screen.findAllByText(/Pending owner/)).not.toHaveLength(0);
@@ -123,6 +173,16 @@ describe('files (#/model/<repoId>/files)', () => {
     expect(pageText()).toContain(sha256HexOfText('abc'));
     expect(pageText()).toContain('swarm-ref-1');
     expect(pageText()).toMatch(/under 2 GB/);
+    expect(pageText()).toContain('remove only readme.content from your local JSON copy');
+  });
+
+  it('builds per-shard source links from the visitor’s effective gateway, not the build default', async () => {
+    await renderAt(`#/model/${IDS.repoA}/files`);
+    await screen.findByText(/Manifest verified/);
+    const cid = 'bafkreiaimmcdrjwxfvrxqxi43gpzz57khzp553n4hf2bg2cireykuqmw6e';
+    const link = screen.getByRole('link', { name: cid });
+    expect(link.getAttribute('href')).toBe(`https://gateway.test/ipfs/${cid}`);
+    expect(document.querySelector('a[href*="gateway.pinata.cloud"], a[href*="ipfs.io"]')).toBeNull();
   });
 
   it('keeps the selected commit on the links between the model tabs', async () => {
@@ -147,6 +207,25 @@ describe('reputation (#/model/<repoId>/reputation)', () => {
     expect(await screen.findByText(/Anyone can deploy a registry\./)).toBeTruthy();
     expect(await screen.findAllByText(/Claims, not audits|Records are claims/)).not.toHaveLength(0);
     await waitFor(() => expect(pageText()).toContain(OWNERS.registry));
+  });
+
+  it('refuses a ?commit= from another repository before any adapter read', async () => {
+    fx.calls.length = 0;
+    // commitA2 belongs to alpha-base (repoA); the route is alpha-finetune (repoB).
+    await renderAt(`#/model/${IDS.repoB}/reputation?commit=${IDS.commitA2}`);
+    expect(await screen.findByText(/Commit belongs to another repository/)).toBeTruthy();
+    expect(screen.queryByText('Attestations (claims)')).toBeNull();
+    expect(screen.queryByText('Benchmarks (claims)')).toBeNull();
+    const adapter = testSettings.agentReputationAdapterAddress.toLowerCase();
+    const registry = testSettings.modelRegistryAddress.toLowerCase();
+    expect(fx.calls.filter(([to]) => to === adapter)).toEqual([]);
+    expect(fx.calls.some(([to, fn, args]) => to === registry && fn === 'getCommit' && args[0] === IDS.commitA2)).toBe(true);
+  });
+
+  it('shows claims for a ?commit= that belongs to the repository', async () => {
+    await renderAt(`#/model/${IDS.repoA}/reputation?commit=${IDS.commitA2}`);
+    expect(await screen.findByText('Attestations (claims)')).toBeTruthy();
+    expect(screen.queryByText(/Commit belongs to another repository/)).toBeNull();
   });
 
   it('shows the RPC failure state for the reputation tab', async () => {

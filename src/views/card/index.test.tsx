@@ -59,7 +59,7 @@ function makeContent(overrides: Partial<ContentSuccess> = {}): ContentSuccess {
     retrieval: 'gateway',
     verification: 'verified',
     manifest: makeManifest(),
-    readme: { status: 'verified', text: '# Card README\n\nVerified readme body.' },
+    readme: { status: 'verified', text: '# Card README\n\nVerified readme body.' , source: 'embedded' },
     ...overrides,
   };
 }
@@ -120,10 +120,10 @@ function wrap(hub: Hub): (props: { children: ReactNode }) => ReactNode {
 const fullHub = (overrides: Partial<Hub> = {}) => createFakeHub({
   repo: async () => ({ ok: true, data: makeRepoRow() }),
   byCommit: async () => ({ ok: true, data: makeCommitRow() }),
-  history: async () => ({ ok: true, data: [makeCommit(), makeCommit({
+  history: async () => ({ ok: true, data: { total: 2n, next: null, commits: [makeCommit(), makeCommit({
     commitHash: parentHash, parentHash: zeroHash, index: 0n,
     author: otherOwner, manifestCID: 'bafyparent',
-  })] }),
+  })] } }),
   lineage: async () => ({ ok: true, data: makeLineage() }),
   ...overrides,
 });
@@ -180,7 +180,7 @@ describe('ModelCardView', () => {
       ok: true as const,
       data: makeCommitRow({
         commit: makeCommit({ commitHash: hash, manifestCID: 'bafyselected' }),
-        manifest: makeContent({ readme: { status: 'verified' as const, text: 'Selected readme text.' } }),
+        manifest: makeContent({ readme: { status: 'verified' as const, text: 'Selected readme text.', source: 'embedded' as const } }),
       }),
     }));
     const hub = fullHub({ byCommit });
@@ -213,7 +213,7 @@ describe('ModelCardView', () => {
         ok: true,
         data: makeRepoRow({ head: null, manifest: null, repo: makeRepo({ commitCount: 0n, headCommitHash: zeroHash, baseRepoId: zeroHash }) }),
       }),
-      history: async () => ({ ok: true, data: [] }),
+      history: async () => ({ ok: true, data: { total: 0n, next: null, commits: [] } }),
       lineage: async () => ({ ok: true, data: { ancestors: [], derivatives: [] } }),
     });
     render(<ModelCardView repoId={repoId} />, { wrapper: wrap(hub) });
@@ -276,7 +276,7 @@ describe('ModelCardView', () => {
   it('keeps repository data when history or lineage fails and retries those reads', async () => {
     const history = vi.fn()
       .mockResolvedValueOnce({ ok: false as const, error: { code: 'READ_FAILED' as const, message: 'history failed' } })
-      .mockResolvedValue({ ok: true as const, data: [makeCommit()] });
+      .mockResolvedValue({ ok: true as const, data: { total: 1n, next: null, commits: [makeCommit()] } });
     const lineage = vi.fn()
       .mockResolvedValueOnce({ ok: false as const, error: { code: 'READ_FAILED' as const, message: 'lineage failed' } })
       .mockResolvedValue({ ok: true as const, data: makeLineage() });

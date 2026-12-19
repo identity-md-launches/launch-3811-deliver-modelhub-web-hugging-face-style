@@ -13,7 +13,16 @@ Use Node.js 20.19+ or 22.12+ and npm 10+.
 - `npm run preview` serves the built site locally.
 - `node scripts/restore.mjs` validates the lockfile's versioned HTTPS resolutions and integrity metadata, then performs a clean npm install. Use `node scripts/restore.mjs --offline` when the exact locked packages are already available in npm's local cache.
 
-The lockfile pins every package version and npm verifies downloaded package integrity during installation. Restore works online from the registry, or offline when npm's cache already contains every locked package. Dependencies and caches are not checked into this static site; do not commit `node_modules/` or generated `dist/`.
+The lockfile pins every package version and npm verifies downloaded package integrity during installation. Restore works online from the registry, or offline when npm's cache already contains every locked package. Dependencies and caches are not checked in; do not commit `node_modules/`. The production export in `dist/` is committed (see Release).
+
+### Install, preview and rebuild
+
+```sh
+npm ci             # install the locked dependencies
+npm run build      # typecheck, then rebuild dist/
+npm run preview    # serve dist/ locally
+node scripts/release-manifest.mjs && node release/verify.mjs   # refresh and check release/manifest.json
+```
 
 ## Build-time settings
 
@@ -22,7 +31,7 @@ All overrides are public values embedded at build time. Set any of these `VITE_`
 | Variable | Default |
 | --- | --- |
 | `VITE_RPC_URL` | Sepolia public RPC URL from viem's chain definition |
-| `VITE_IPFS_GATEWAY_URL` | `https://ipfs.io/ipfs/` |
+| `VITE_IPFS_GATEWAY_URL` | `https://gateway.pinata.cloud/ipfs/` |
 | `VITE_ARWEAVE_GATEWAY_URL` | `https://arweave.net/` |
 | `VITE_MODEL_REGISTRY_ADDRESS` | `0x733e096be00cd6c20ef0ee06258f4bf48ff3324b` |
 | `VITE_AGENT_REPUTATION_ADAPTER_ADDRESS` | `0xfd79f7f9e45f8cdafa5950c000f3a83a83fac026` |
@@ -70,7 +79,10 @@ Every link is a relative hash link (`#/...`), so the app works beneath an IPFS s
 - `test/bootstrap.test.tsx` covers settings and hash navigation through the app shell.
 - `test/patience.ts` gives UI tests a longer wait budget, so a loaded machine does not fail them. Import it in any test that uses `findBy*` or `waitFor`.
 - No test contacts the network.
+- Default IPFS gateway: `https://gateway.pinata.cloud/ipfs/`. `ipfs.io` and `dweb.link` answer `?format=car` requests for the current Sepolia head manifests with a cross-host HTTP 301, which the verifier refuses, so they are not the default.
 
 ## Release
 
-`npm run build` writes `dist/`, which is shipped by the release step and never committed.
+This checkout includes the production site in dist/. Run node release/verify.mjs to verify the shipped files, then follow docs/IPFS_DEPLOY.md to pin dist/.
+
+`npm run build` rebuilds `dist/`; after a rebuild, run `node scripts/release-manifest.mjs` to record the new files in `release/manifest.json`, then `node release/verify.mjs`. Validation commands and their results are recorded in `docs/VALIDATION.md`.

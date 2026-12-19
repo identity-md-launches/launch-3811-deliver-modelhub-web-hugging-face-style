@@ -15,7 +15,7 @@ Export any overrides in the build shell before running Vite. Leave a variable un
 | Variable in [src/settings.ts](../src/settings.ts) | Default |
 | --- | --- |
 | `VITE_RPC_URL` | viem Sepolia `sepolia.rpcUrls.default.http[0]` |
-| `VITE_IPFS_GATEWAY_URL` | `https://ipfs.io/ipfs/` |
+| `VITE_IPFS_GATEWAY_URL` | `https://gateway.pinata.cloud/ipfs/` |
 | `VITE_ARWEAVE_GATEWAY_URL` | `https://arweave.net/` |
 | `VITE_MODEL_REGISTRY_ADDRESS` | `0x733e096be00cd6c20ef0ee06258f4bf48ff3324b` |
 | `VITE_AGENT_REPUTATION_ADAPTER_ADDRESS` | `0xfd79f7f9e45f8cdafa5950c000f3a83a83fac026` |

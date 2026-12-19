@@ -5,7 +5,7 @@ import {
   loadRuntimeSettings, writeStoredOverrides, type RuntimeSettings, type Settings, type SettingsOverrides,
 } from './settings';
 import { openCache, type Cache } from './storage';
-import { AsyncState, formatRoute, Notice, RegistryLabel, useRoute, type ModelTab, type Route } from './ui';
+import { AsyncState, formatRoute, Notice, useRoute, type ModelTab, type Route } from './ui';
 import ExplorerView from './views/explorer';
 import ModelCardView, { CommitView } from './views/card';
 import FilesView from './views/files';
@@ -106,16 +106,6 @@ function Header({ route, chainId, network }: { route: Route; chainId: number; ne
   );
 }
 
-function Hero() {
-  return (
-    <div className="hero">
-      <h1 id="page-title">Open models, checked on-chain</h1>
-      <p className="intro">A read-only model hub on Ethereum Sepolia: search the ownerless registry, then verify every file yourself.</p>
-      <RegistryLabel className="hero-label" />
-    </div>
-  );
-}
-
 function ModelPage({ route }: { route: Extract<Route, { kind: 'model' }> }) {
   const { repoId, tab, commit } = route;
   return (
@@ -153,7 +143,6 @@ function Page({ route, runtime, onSave }: { route: Route; runtime: RuntimeSettin
     case 'explorer':
       return (
         <section className="explorer-page" aria-labelledby="page-title">
-          <Hero />
           <ExplorerView query={route.query} />
         </section>
       );

@@ -88,6 +88,8 @@ async function setup() {
     getCommit: key => key === head ? commit : { ...commit, commitHash: previous, index: 0n,
       parentHash: zeroHash, manifestCID: 'bad-cid' },
     derivativesPage: () => [child],
+    commitHashesPage: (key, offset, limit) => (key === id ? [previous, head] : [])
+      .slice(Number(offset), Number(offset) + Number(limit)),
     attestationCountOf: () => 1n,
     attestationIdAt: () => 10n,
     getAttestation: () => ({ ...claim, schema: id, claimHash: parent, claimURI: '' }),
@@ -130,7 +132,7 @@ it('pages in order and keeps empty repositories distinct from verification failu
     { repoId: child, slug: 'child', head: null, manifest: null },
   ] });
   expect(fetch).toHaveBeenCalledTimes(1);
-  expect(data(await hub.repos(3n, 100))).toEqual({ total: 3n, rows: [] });
+  expect(data(await hub.repos(3n, 100))).toEqual({ total: 3n, rows: [], failed: [] });
   expect(await hub.repos(-1, 1)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
 });
 
@@ -146,10 +148,13 @@ it('resolves the current head by slug and preserves the requested historical rev
 it('follows parent hashes newest first, and resolves both sides of lineage with owners', async () => {
   const { hub, calls } = await setup();
   await hub.repo(id);
-  expect(data(await hub.history(id)).map(c => c.commitHash)).toEqual([head, previous]);
+  const history = data(await hub.history(id));
+  expect(history.commits.map(c => [c.commitHash, c.parentHash])).toEqual([[head, previous], [previous, zeroHash]]);
+  expect(history).toMatchObject({ total: 2n, next: null });
+  expect(calls).toContainEqual(['commitHashesPage', id, 0n, 2n]);
   await hub.byCommit(previous);
   expect(calls.filter(([name]) => name === 'getCommit')).toEqual([['getCommit', head], ['getCommit', previous]]);
-  expect(data(await hub.history(child))).toEqual([]);
+  expect(data(await hub.history(child))).toEqual({ total: 0n, commits: [], next: null });
   expect(data(await hub.lineage(id))).toMatchObject({
     ancestors: [{ repoId: parent, slug: 'parent', repo: { owner } }],
     derivatives: [{ repoId: child, slug: 'child', repo: { owner } }],
@@ -179,16 +184,47 @@ it('does not attach another repository’s cached commit to a row or history', a
   const { hub, answers, fetch } = await setup();
   await hub.byCommit(head);
   answers.headOf = () => head;
+  const getRepo = answers.getRepo;
+  answers.getRepo = key => key === child ? { ...(getRepo(key) as object), commitCount: 1n } : getRepo(key);
+  answers.commitHashesPage = () => [head];
   for (const result of [await hub.repo(child), await hub.history(child)]) {
     expect(result).toMatchObject({ ok: false, error: { code: 'READ_FAILED' } });
   }
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
-it('reports cycles without returning incomplete history', async () => {
-  const { hub, answers, commit } = await setup();
-  answers.getCommit = () => ({ ...commit, parentHash: head });
-  expect(await hub.history(id)).toMatchObject({ ok: false, error: { code: 'READ_FAILED' } });
+it('pages long histories newest first through commitHashesPage', async () => {
+  const { hub, answers, calls, commit } = await setup();
+  const hashes = Array.from({ length: 25 }, (_, i) => `0x${(0x1000 + i).toString(16).padStart(64, '0')}`);
+  answers.getRepo = () => ({ ...repo, commitCount: 25n });
+  answers.commitHashesPage = (_, offset, limit) => hashes.slice(Number(offset), Number(offset) + Number(limit));
+  answers.getCommit = key => ({ ...commit, commitHash: key, index: BigInt(hashes.indexOf(key as string)) });
+  const first = data(await hub.history(id));
+  expect(first.commits.map(c => c.index)).toEqual(Array.from({ length: 20 }, (_, i) => BigInt(24 - i)));
+  expect(first.next).toBe(20);
+  expect(calls).toContainEqual(['commitHashesPage', id, 5n, 20n]);
+  const second = data(await hub.history(id, first.next!));
+  expect(second.commits.map(c => c.index)).toEqual([4n, 3n, 2n, 1n, 0n]);
+  expect(second.next).toBeNull();
+  expect(calls).toContainEqual(['commitHashesPage', id, 0n, 5n]);
+});
+
+it('keeps successful rows when one repository read fails', async () => {
+  const { hub, answers } = await setup();
+  const getRepo = answers.getRepo;
+  answers.getRepo = key => { if (key === child) throw new Error('503'); return getRepo(key); };
+  const page = data(await hub.repos(0, 2));
+  expect(page.rows.map(r => r.repoId)).toEqual([id]);
+  expect(page.failed).toEqual([child]);
+  answers.getRepo = getRepo;
+  expect(data(await hub.repo(child)).slug).toBe('child');
+});
+
+it('refuses reputation for a commit of another repository before any adapter read', async () => {
+  const { hub, calls } = await setup();
+  expect(await hub.reputation(head, child)).toMatchObject({ ok: false, error: { code: 'WRONG_REPO' } });
+  expect(calls.filter(([name]) => /attestation|benchmark/i.test(String(name)))).toEqual([]);
+  expect(data(await hub.reputation(head, id)).groups).not.toHaveLength(0);
 });
 
 it('reuses chain reads across hubs and requires a new gateway proof even with stored metadata', async () => {

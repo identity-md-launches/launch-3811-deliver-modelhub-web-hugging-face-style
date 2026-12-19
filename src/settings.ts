@@ -25,7 +25,8 @@ const defaults: Settings = {
   chainId: 11155111,
   chain: sepolia,
   rpcUrl: sepolia.rpcUrls.default.http[0],
-  ipfsGatewayUrl: 'https://ipfs.io/ipfs/',
+  // ipfs.io and dweb.link answer CAR requests with a cross-host 301, which the verifier refuses.
+  ipfsGatewayUrl: 'https://gateway.pinata.cloud/ipfs/',
   arweaveGatewayUrl: 'https://arweave.net/',
   modelRegistryAddress: '0x733e096be00cd6c20ef0ee06258f4bf48ff3324b',
   agentReputationAdapterAddress: '0xfd79f7f9e45f8cdafa5950c000f3a83a83fac026',

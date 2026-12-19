@@ -67,6 +67,7 @@ function alphaManifest(release: string) {
         sources: [
           { type: 'https', ref: 'https://example.test/alpha-q4.gguf' },
           { type: 'swarm', ref: 'swarm-ref-1' },
+          { type: 'ipfs', ref: 'bafkreiaimmcdrjwxfvrxqxi43gpzz57khzp553n4hf2bg2cireykuqmw6e' },
         ],
       }],
     }],
@@ -115,11 +116,20 @@ function missing(what: string): never {
   throw new Error(`fixture has no ${what}`);
 }
 
+export interface RpcOptions {
+  fail?: boolean;
+  chainId?: number;
+  /** Runs before each decoded eth_call; may delay it or throw to fail just that call. */
+  intercept?: (functionName: string, args: readonly unknown[]) => void | Promise<void>;
+}
+
 export interface Fixtures {
   /** Every JSON-RPC method requested through `rpc` transports. */
   readonly methods: Set<string>;
+  /** Every decoded eth_call as [lowercase contract address, functionName, args]. */
+  readonly calls: [string, string, readonly unknown[]][];
   /** A viem transport answering the view ABIs; `fail` rejects every request. */
-  rpc(options?: { fail?: boolean; chainId?: number }): Transport;
+  rpc(options?: RpcOptions): Transport;
   /** A gateway fetch serving CAR files; `fail` answers 503 for every request. */
   gateway(options?: { fail?: boolean }): typeof globalThis.fetch;
 }
@@ -206,9 +216,12 @@ export async function buildFixtures(): Promise<Fixtures> {
   const handlers: Record<string, Handler> = { ...registry, ...reputation, ...staking };
 
   const methods = new Set<string>();
+  /** Every decoded contract call, in order, as [contract address, functionName, args]. */
+  const calls: [string, string, readonly unknown[]][] = [];
 
   return {
     methods,
+    calls,
     rpc(options = {}) {
       const abis = new Map<string, Abi>([
         [testSettings.modelRegistryAddress.toLowerCase(), registryAbi as Abi],
@@ -226,6 +239,8 @@ export async function buildFixtures(): Promise<Fixtures> {
           const abi = abis.get(call.to?.toLowerCase() ?? '');
           if (!abi || !call.data) throw new Error('call to an unmocked contract');
           const { functionName, args } = decodeFunctionData({ abi, data: call.data });
+          calls.push([call.to?.toLowerCase() ?? '', functionName, args ?? []]);
+          await options.intercept?.(functionName, args ?? []);
           const handler = handlers[functionName];
           if (!handler) throw new Error(`unmocked ${functionName}`);
           return encodeFunctionResult({ abi, functionName, result: handler(args ?? []) } as never);

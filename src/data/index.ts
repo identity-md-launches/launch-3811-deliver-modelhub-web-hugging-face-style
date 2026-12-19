@@ -17,7 +17,7 @@ export type Repo = NonNullable<Awaited<ReturnType<Registry['getRepo']>>>;
 export type Commit = NonNullable<Awaited<ReturnType<Registry['getCommit']>>>;
 
 export type HubError = ContentError | {
-  code: 'NOT_FOUND' | 'INVALID_INPUT' | 'READ_FAILED' | 'WRONG_CHAIN';
+  code: 'NOT_FOUND' | 'INVALID_INPUT' | 'READ_FAILED' | 'WRONG_CHAIN' | 'WRONG_REPO';
   message: string;
 };
 export type HubResult<T> = { ok: true; data: T } | { ok: false; error: HubError };
@@ -43,7 +43,21 @@ export interface CommitRow extends RepoRef {
 export interface RepoPage {
   total: bigint;
   rows: RepoRow[];
+  /** Registry IDs on this page whose reads failed, in registry order. Retry each with `repo(id)`. */
+  failed: Hex[];
 }
+
+/** One page of commit history, newest first, read through commitHashesPage. */
+export interface HistoryPage {
+  /** Commit count reported by getRepo. */
+  total: bigint;
+  commits: Commit[];
+  /** Pass as `loaded` to read the next older page; null when the oldest commit is included. */
+  next: number | null;
+}
+
+/** Commits per history page. */
+export const HISTORY_PAGE_SIZE = 20;
 
 export interface Lineage {
   ancestors: RepoRef[];
@@ -69,13 +83,20 @@ export interface Hub {
   repo(repoId: Hex): Read<RepoRow>;
   bySlug(slug: string): Read<RepoRow>;
   byCommit(hash: Hex): Read<CommitRow>;
-  history(repoId: Hex): Read<Commit[]>;
+  /** Newest first. `loaded` is the number of newest commits already shown (default 0). */
+  history(repoId: Hex, loaded?: number): Read<HistoryPage>;
   lineage(repoId: Hex): Read<Lineage>;
   manifest(manifestCID: string): Read<ContentSuccess>;
-  reputation(commitHash: Hex): Read<Reputation>;
+  /**
+   * Claims for one commit. With `repoId`, the commit is first resolved through the registry and
+   * refused with WRONG_REPO, before any adapter read, unless it belongs to that repository.
+   */
+  reputation(commitHash: Hex, repoId?: Hex): Read<Reputation>;
   staking(): Read<StakingSnapshot>;
   /** eth_chainId of the configured RPC. Fails with WRONG_CHAIN unless it is the configured chain. */
   network(): Read<{ chainId: number }>;
+  /** The effective gateways this hub verifies content through. Views build source links from them. */
+  readonly gateways: { readonly ipfsGatewayUrl: string; readonly arweaveGatewayUrl: string };
 }
 
 export interface HubOptions {
@@ -86,7 +107,7 @@ export interface HubOptions {
 }
 
 class ReadError extends Error {
-  constructor(readonly code: 'NOT_FOUND' | 'INVALID_INPUT' | 'WRONG_CHAIN', message: string) {
+  constructor(readonly code: 'NOT_FOUND' | 'INVALID_INPUT' | 'WRONG_CHAIN' | 'WRONG_REPO', message: string) {
     super(message);
   }
 }
@@ -126,6 +147,21 @@ async function mapRows<T, R>(items: readonly T[], load: (item: T) => Promise<R>)
     rows.push(...await Promise.all(items.slice(i, i + 4).map(load)));
   }
   return rows;
+}
+
+// Like mapRows, but keeps successful rows when others fail.
+async function settleRows<T, R>(items: readonly T[], load: (item: T) => Promise<R>) {
+  const rows: R[] = [];
+  const failed: T[] = [];
+  for (let i = 0; i < items.length; i += 4) {
+    const batch = items.slice(i, i + 4);
+    const results = await Promise.allSettled(batch.map(load));
+    results.forEach((result, j) => {
+      if (result.status === 'fulfilled') rows.push(result.value);
+      else failed.push(batch[j]);
+    });
+  }
+  return { rows, failed };
 }
 
 async function records<T>(page: (request: ReputationPageRequest) => Promise<ReputationPage<T>>) {
@@ -215,9 +251,9 @@ export function createHub({ settings, cache, transport, fetch }: HubOptions): Hu
       const start = pageNumber(offset);
       const size = pageNumber(limit);
       const total = await chain(address, 'repoCount', [], registry.repoCount);
-      if (!size || start >= total) return { total, rows: [] };
+      if (!size || start >= total) return { total, rows: [], failed: [] };
       const ids = await chain(address, 'repoIdsPage', [start, size], () => registry.repoIdsPage(start, size));
-      return { total, rows: await mapRows(ids, row) };
+      return { total, ...await settleRows(ids, row) };
     }),
     repo: id => read(() => row(bytes32(id))),
     bySlug: slug => read(async () => {
@@ -232,22 +268,20 @@ export function createHub({ settings, cache, transport, fetch }: HubOptions): Hu
       const ref = await reference(commit.repoId);
       return { ...ref, commit, manifest: await content(commit.manifestCID) };
     }),
-    history: repoId => read(async () => {
+    history: (repoId, loaded = 0) => read(async () => {
       const id = bytes32(repoId);
-      await getRepo(id);
-      // Cache individual commits so each push doesn't store a second copy
-      // of the entire history. Reuse revisions opened via repo or byCommit.
-      const history: Commit[] = [];
-      const seen = new Set<Hex>();
-      let hash = await headOf(id);
-      while (hash !== zeroHash) {
-        if (seen.has(hash)) throw new Error('Registry cycle detected');
-        seen.add(hash);
-        const commit = await getCommit(hash, id);
-        history.push(commit);
-        hash = commit.parentHash;
-      }
-      return history;
+      const skip = pageNumber(loaded);
+      const { commitCount: total } = await getRepo(id);
+      if (skip >= total) return { total, commits: [], next: null };
+      // commitHashesPage lists commits oldest first; read the newest unread window.
+      const end = total - skip;
+      const size = BigInt(HISTORY_PAGE_SIZE);
+      const start = end > size ? end - size : 0n;
+      const hashes = await chain(address, 'commitHashesPage', [id, start, end - start], async () =>
+        required(await registry.commitHashesPage(id, start, end - start), 'Repository'));
+      // Commits are cached individually and must each belong to this repository.
+      const commits = await mapRows([...hashes].reverse(), hash => getCommit(hash, id));
+      return { total, commits, next: start > 0n ? Number(skip) + commits.length : null };
     }),
     lineage: repoId => read(async () => {
       const id = bytes32(repoId);
@@ -262,8 +296,15 @@ export function createHub({ settings, cache, transport, fetch }: HubOptions): Hu
       const result = await content(cid);
       return result.ok ? { ok: true, data: result } : { ok: false, error: result };
     },
-    reputation: commitHash => read(async () => {
+    reputation: (commitHash, repoId) => read(async () => {
       const hash = bytes32(commitHash);
+      if (repoId !== undefined) {
+        const expected = bytes32(repoId);
+        const commit = await getCommit(hash);
+        if (commit.repoId.toLowerCase() !== expected) {
+          throw new ReadError('WRONG_REPO', 'Commit belongs to another repository');
+        }
+      }
       return chain(settings.agentReputationAdapterAddress, 'reputation', [hash], async () => {
         const [a, b] = await Promise.all([
           records(page => adapter.attestationsOf(hash, page)),
@@ -281,5 +322,6 @@ export function createHub({ settings, cache, transport, fetch }: HubOptions): Hu
     }),
     staking: () => read(() => chain(staking.address, 'snapshot', [], () => staking.snapshot())),
     network: () => read(async () => ({ chainId: await ensureChain() })),
+    gateways: { ipfsGatewayUrl: settings.ipfsGatewayUrl, arweaveGatewayUrl: settings.arweaveGatewayUrl },
   };
 }

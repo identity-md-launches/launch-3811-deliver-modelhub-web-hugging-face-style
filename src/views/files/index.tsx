@@ -4,7 +4,6 @@ import {
   canHashInBrowser, describeSource, formatBytes, hashFile, magnetLinks, verifyCommand,
 } from '../../files';
 import type { ManifestBuild, ManifestShard } from '../../manifest';
-import { settings } from '../../settings';
 import { AsyncState, CopyButton, HashText, Notice, Tabs, type Bytes32 } from '../../ui';
 import './files.css';
 
@@ -69,6 +68,8 @@ function LocalCheck({ shard }: { shard: ManifestShard }) {
 }
 
 function Shard({ shard }: { shard: ManifestShard }) {
+  // Links follow the visitor's effective gateways, the same ones the manifest was verified through.
+  const { gateways } = useHub();
   return (
     <article className="files-shard">
       <div className="files-row">
@@ -79,7 +80,7 @@ function Shard({ shard }: { shard: ManifestShard }) {
       {shard.sources.length === 0 ? <p className="ui-muted">No sources listed for this shard.</p> : (
         <ul aria-label={`Sources for ${shard.path}`}>
           {shard.sources.map((source, index) => {
-            const { label, type, href, text, unverifiedMirror } = describeSource(source, settings);
+            const { label, type, href, text, unverifiedMirror } = describeSource(source, gateways);
             return (
               <li key={index}>
                 <span className={unverifiedMirror ? 'files-warning' : 'ui-muted'}>
@@ -161,7 +162,11 @@ export default function FilesView({ repoId, commit }: FilesViewProps) {
           }))} />
           <aside>
             <h3>Verify the full model</h3>
-            <p>Replace the example paths with your downloaded manifest and model directory.</p>
+            <p>
+              Use the original manifest.json and model directory. If you saved the registry manifest, write any
+              embedded README text to its listed path, then remove only readme.content from your local JSON copy.
+              Keep the listed shard paths under the model directory.
+            </p>
             <div className="files-row">
               <code>{command}</code>
               <CopyButton value={command} label="verification command" />
