@@ -1,0 +1,141 @@
+{
+  "name": "modelhub-web",
+  "version": "0.2.0",
+  "chainId": 11155111,
+  "network": "Ethereum Sepolia",
+  "contracts": {
+    "ModelRegistry": "0x733e096be00cd6c20ef0ee06258f4bf48ff3324b",
+    "AgentReputationAdapter": "0xfd79f7f9e45f8cdafa5950c000f3a83a83fac026",
+    "SecurityStaking": "0xbdff2623234cc113f38011cffd5b0eb2c42a5ad5"
+  },
+  "abiSource": "github.com/identity-md-launches/launch-3792-deploy-goal-s-three-contracts abi/*.json @ 26d45bc689fe20edbc608eb0ce85fbf14816e75d (view-function subset in abi/)",
+  "requestedBase": "github.com/identity-md-launches/goal-3809-build-modelhub-web-static-ipfs-deployabl @ 443cab6d99c08192a59baf1bba58792fef0be670 (not retrievable in this run; see README)",
+  "manifestSchema": "modelhub.manifest/1",
+  "routing": "hash",
+  "assetUrls": "relative",
+  "publish": "pin dist/ (docs/IPFS_DEPLOY.md)",
+  "entry": "dist/index.html",
+  "totalBytes": 118979,
+  "files": [
+    {
+      "path": "dist/assets/abi/AgentReputationAdapter.js",
+      "bytes": 2486,
+      "sha256": "cda8f0388f48941f87a3af3cb018de778d99c4c83627b6ea812f0c908f21e5b0"
+    },
+    {
+      "path": "dist/assets/abi/ModelRegistry.js",
+      "bytes": 4396,
+      "sha256": "ae0a663e8c002100c78c674aa29ef7141488fd1246f1423bc6c3ff62942b06da"
+    },
+    {
+      "path": "dist/assets/abi/SecurityStaking.js",
+      "bytes": 2414,
+      "sha256": "465cbae6e20827d636bb687033b84e61b9e1879d78b0d54176d221ced168c58e"
+    },
+    {
+      "path": "dist/assets/lib/abi.js",
+      "bytes": 6594,
+      "sha256": "15b61e3b3107b0d0299da7a7b767c14d3fe7a3da898e8924703ef44f7a3a2e96"
+    },
+    {
+      "path": "dist/assets/lib/bytes.js",
+      "bytes": 2350,
+      "sha256": "ededaafa2f0d4e33c1f6b881be52714f92a4e29505c00f7638631e5e0008b474"
+    },
+    {
+      "path": "dist/assets/lib/cache.js",
+      "bytes": 1684,
+      "sha256": "1b864800f7eaf46afce5555aacfa377984791c5e1f53f6bb42871522279ed809"
+    },
+    {
+      "path": "dist/assets/lib/cid.js",
+      "bytes": 11836,
+      "sha256": "2a4d387e52eea2cd2520b1bfdcdceafb61766059e1f1c85e370e79042c917863"
+    },
+    {
+      "path": "dist/assets/lib/hub.js",
+      "bytes": 14003,
+      "sha256": "91b7ef1589cf969bc50229f7614dc0397e03a56f9576a098d219b89be1a6a80d"
+    },
+    {
+      "path": "dist/assets/lib/keccak.js",
+      "bytes": 1974,
+      "sha256": "0ad3761a5002d0995fb9cb5aba0600cd2a0e45fb0a637940580dacce8c4be2ed"
+    },
+    {
+      "path": "dist/assets/lib/manifest.js",
+      "bytes": 6667,
+      "sha256": "8c09993e5c415d510a798e34a60ee703f89ad963382be77af5e8270d52bc0b36"
+    },
+    {
+      "path": "dist/assets/lib/rpc.js",
+      "bytes": 1874,
+      "sha256": "b635c709e6b8ab0a2bb64ba13146fa4f457b0d9cfdcd9bf0967727e4cecb9a02"
+    },
+    {
+      "path": "dist/assets/lib/settings.js",
+      "bytes": 2648,
+      "sha256": "c3226392a80ec706abbb3836d1edc50abd2f415f006506fb9755daafc9cc018d"
+    },
+    {
+      "path": "dist/assets/lib/sha256.js",
+      "bytes": 3537,
+      "sha256": "1525c8f393fa2031abf9a4eefa5b1f823cf106f338a73115646ce86d0dd3dfe1"
+    },
+    {
+      "path": "dist/assets/main.js",
+      "bytes": 2785,
+      "sha256": "17dcf4fb1afb7d90bf95c7cf03ccfb5cd342fd9fb4b4b52eb4fd7fb6e20a4b09"
+    },
+    {
+      "path": "dist/assets/router.js",
+      "bytes": 537,
+      "sha256": "e3257688cbc632c5d00b7d131f282e8dde2a53dadd96d54754073b26745a3465"
+    },
+    {
+      "path": "dist/assets/ui/dom.js",
+      "bytes": 2649,
+      "sha256": "2a42d82b928c9918d89807bd7c9696e0a51300f2011521819a39eae4b2f7c1d2"
+    },
+    {
+      "path": "dist/assets/ui/markdown.js",
+      "bytes": 2220,
+      "sha256": "02a513f891f4b243333a588ad4e5f9a30e97b1261df38c2fb24f35313a76c006"
+    },
+    {
+      "path": "dist/assets/views/explorer.js",
+      "bytes": 7534,
+      "sha256": "1fcf76ddb3e932593b3ee40300472e653b60c5cfc7ff3c41cb1137b04e726646"
+    },
+    {
+      "path": "dist/assets/views/other.js",
+      "bytes": 4973,
+      "sha256": "fdfe094c87e2b02f206f252be586f3c8ca62fd6bc4e3e6ea8a3e5371ff3b87cc"
+    },
+    {
+      "path": "dist/assets/views/repo.js",
+      "bytes": 17748,
+      "sha256": "71eae71b139f5f4717d74cd0e24fdc4bf99c01acb9846fa31bc523aeb083fd77"
+    },
+    {
+      "path": "dist/favicon.svg",
+      "bytes": 243,
+      "sha256": "24d9ea89e8a532de44749ab1c918c28c34140bc3dc39af6860d0560ce96daa2c"
+    },
+    {
+      "path": "dist/index.html",
+      "bytes": 2025,
+      "sha256": "38c0cfbba079112aa082075d2c73cfd066cecb38159c67ede8d5a7e6ef0bac90"
+    },
+    {
+      "path": "dist/og.png",
+      "bytes": 4785,
+      "sha256": "1abc644d0792709a12ca213600791fa714271c16b5189e0a005ccd515d20cd2b"
+    },
+    {
+      "path": "dist/styles.css",
+      "bytes": 11017,
+      "sha256": "4939e472415d66ff801392ae0595d12211898cb6f2a525378c23ac5c63b11267"
+    }
+  ]
+}

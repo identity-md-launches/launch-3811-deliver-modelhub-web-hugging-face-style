@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ModelHub · open model weights on Sepolia</title>
+    <meta name="description" content="Read-only ModelHub registry browser on Ethereum Sepolia. Find model repos, check verified manifests, files, lineage and claims. No wallet, no account." />
+    <meta name="theme-color" content="#f6f7f4" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="ModelHub · open model weights on Sepolia" />
+    <meta property="og:description" content="Browse the ModelHub registry read-only: verified manifests, file hashes, lineage and claims." />
+    <meta property="og:image" content="./og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-header">
+      <div class="bar">
+        <a class="brand" href="#/" aria-label="ModelHub home">
+          <svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="8" fill="#1f5f4a" /><path d="M8 22V10l8 7 8-7v12" fill="none" stroke="#f6f7f4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" /></svg>
+          <span>ModelHub</span>
+        </a>
+        <span id="net" class="net">Sepolia</span>
+      </div>
+      <nav id="nav" class="nav" aria-label="Main"></nav>
+    </header>
+    <main id="main" class="main" tabindex="-1">
+      <noscript><p>ModelHub needs JavaScript to read the registry from Sepolia.</p></noscript>
+    </main>
+    <footer class="site-footer">
+      <p>Read-only. No wallet, no backend, no logs: every value comes from view calls to Ethereum Sepolia and content checked against its CID.</p>
+    </footer>
+    <script type="module" src="./assets/main.js"></script>
+  </body>
+</html>

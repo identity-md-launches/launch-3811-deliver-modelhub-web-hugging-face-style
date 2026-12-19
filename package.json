@@ -1,0 +1,17 @@
+{
+  "name": "modelhub-web",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Read-only ModelHub registry browser for Ethereum Sepolia. Static, IPFS-deployable, hash-routed.",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "build": "node --no-warnings scripts/build.mjs",
+    "release": "node --no-warnings scripts/build.mjs --release",
+    "typecheck": "node --no-warnings scripts/check.mjs",
+    "typecheck:tsc": "tsc --noEmit -p tsconfig.json",
+    "test": "node --no-warnings --test test/*.test.ts",
+    "preview": "node scripts/preview.mjs",
+    "og": "node scripts/og.mjs"
+  }
+}
